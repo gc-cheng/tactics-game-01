@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ashen Banner — a turn-based tactics game</title>
+<style>
+  :root{
+    --ink:#f3e9d2; --ink-dim:#c9b995; --panel:#241d16; --panel2:#2f2519;
+    --edge:#57452c; --ember:#e08a3c; --ember2:#f2b25c; --blood:#c0453a;
+    --ally:#4f9dd8; --ally-deep:#2c6ea8; --foe:#d8574a; --foe-deep:#9c352b;
+    --good:#7fc96b; --tile:86px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    font-family:Georgia,'Iowan Old Style','Times New Roman',serif;
+    background:
+      radial-gradient(1100px 520px at 50% -8%, #4a3421 0%, rgba(74,52,33,0) 60%),
+      radial-gradient(900px 700px at 85% 110%, #33241a 0%, rgba(51,36,26,0) 55%),
+      linear-gradient(180deg,#171208,#100c07 70%);
+    color:var(--ink); min-height:100%; overflow-x:auto;
+  }
+  #app{max-width:1180px; margin:0 auto; padding:14px 18px 20px;}
+  header{
+    display:flex; align-items:baseline; gap:18px; flex-wrap:wrap;
+    border-bottom:1px solid var(--edge); padding-bottom:10px; margin-bottom:14px;
+  }
+  header h1{
+    font-size:30px; letter-spacing:.14em; font-variant:small-caps; font-weight:700;
+    color:var(--ember2); text-shadow:0 2px 14px rgba(224,138,60,.35);
+  }
+  header h1 .flame{color:var(--ember);}
+  header .tag{color:var(--ink-dim); font-style:italic; font-size:14px;}
+  header .spacer{flex:1;}
+  .hud-chip{
+    border:1px solid var(--edge); background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border-radius:8px; padding:5px 12px; font-size:14px; color:var(--ink);
+  }
+  .hud-chip b{color:var(--ember2); font-weight:700;}
+  main{display:flex; gap:18px; align-items:flex-start;}
+  #board-wrap{
+    position:relative; padding:12px; border:1px solid var(--edge); border-radius:14px;
+    background:linear-gradient(160deg,#2b2013,#1d150c 70%);
+    box-shadow:0 18px 44px rgba(0,0,0,.55), inset 0 1px 0 rgba(242,178,92,.15);
+  }
+  #board{position:relative; width:calc(var(--tile)*6 + 20px); height:calc(var(--tile)*6 + 20px);}
+  .tile{
+    position:absolute; width:var(--tile); height:var(--tile); border-radius:9px;
+    border:1px solid rgba(0,0,0,.45); cursor:pointer; overflow:hidden;
+    transition:filter .12s ease, box-shadow .12s ease;
+  }
+  .tile .glyph{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:34px; opacity:.5; pointer-events:none; user-select:none;
+  }
+  .tile .tname{
+    position:absolute; left:5px; bottom:3px; font-size:10px; letter-spacing:.06em;
+    color:rgba(243,233,210,.75); text-transform:uppercase; pointer-events:none; user-select:none;
+  }
+  .t-plain{background:linear-gradient(150deg,#55663f,#42512f 70%);}
+  .t-plain.alt{background:linear-gradient(150deg,#4d5e39,#3c4a2b 70%);}
+  .t-forest{background:linear-gradient(150deg,#2e4d2a,#1f3a1e 75%);}
+  .t-forest .glyph{color:#9fd08a; opacity:.65;}
+  .t-hill{background:linear-gradient(150deg,#7a6a4a,#5d4f35 75%);}
+  .t-hill .glyph{color:#e8d9ae; opacity:.7;}
+  .t-water{background:linear-gradient(150deg,#2c5a78,#1d415c 75%);}
+  .t-water .glyph{color:#a8d4ee; opacity:.75;}
+  .t-fort{background:linear-gradient(150deg,#6e5a3e,#4e3f29 75%);}
+  .t-fort .glyph{color:#f2cf8f; opacity:.8;}
+  .tile.move-hint{box-shadow:inset 0 0 0 3px rgba(120,190,255,.95), inset 0 0 26px rgba(79,157,216,.55);}
+  .tile.move-hint:hover{filter:brightness(1.18);}
+  .tile.path-hint{box-shadow:inset 0 0 0 3px #bfe2ff, inset 0 0 34px rgba(140,205,255,.8);}
+  .tile.atk-hint{box-shadow:inset 0 0 0 3px rgba(255,110,95,.95), inset 0 0 26px rgba(216,87,74,.5);}
+  .tile.heal-hint{box-shadow:inset 0 0 0 3px rgba(150,230,140,.95), inset 0 0 26px rgba(127,201,107,.5);}
+  .tile.cursor{outline:3px solid var(--ember2); outline-offset:-3px;}
+  .tile.terrain-tip:hover{filter:brightness(1.1);}
+  .unit{
+    position:absolute; width:64px; height:64px; margin:11px; border-radius:50% 50% 46% 46%;
+    display:flex; align-items:center; justify-content:center; z-index:5; cursor:pointer;
+    border:2px solid rgba(0,0,0,.55);
+    transition:left .34s ease, top .34s ease, transform .15s ease, opacity .3s ease, filter .15s ease;
+    box-shadow:0 6px 14px rgba(0,0,0,.5), inset 0 2px 5px rgba(255,255,255,.28), inset 0 -8px 12px rgba(0,0,0,.35);
+  }
+  .unit svg{width:36px; height:36px; pointer-events:none;}
+  .unit.ally{background:radial-gradient(circle at 34% 28%, #7dbbe8, var(--ally) 55%, var(--ally-deep));}
+  .unit.foe{background:radial-gradient(circle at 34% 28%, #ef8a7c, var(--foe) 55%, var(--foe-deep));}
+  .unit.boss{width:72px; height:72px; margin:7px; border-color:#ffd98a; box-shadow:0 0 0 2px rgba(255,217,138,.55), 0 8px 18px rgba(0,0,0,.55);}
+  .unit.selected{transform:scale(1.1); box-shadow:0 0 0 3px var(--ember2), 0 10px 20px rgba(0,0,0,.55);}
+  .unit.acted{filter:grayscale(.75) brightness(.72);}
+  .unit.targetable{animation:pulse 1s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 2px rgba(255,120,100,.9);}50%{box-shadow:0 0 0 6px rgba(255,120,100,.25);}}
+  .unit.hit{animation:shake .32s ease;}
+  @keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-5px);}60%{transform:translateX(5px);}}
+  .unit.dying{opacity:0; transform:scale(.6) rotate(-14deg);}
+  .unit .hpbar{
+    position:absolute; left:2px; right:2px; bottom:-9px; height:7px; border-radius:4px;
+    background:rgba(0,0,0,.65); border:1px solid rgba(0,0,0,.8); overflow:hidden; pointer-events:none;
+  }
+  .unit .hpfill{height:100%; background:linear-gradient(90deg,#69b84f,#a4e08a); transition:width .35s ease;}
+  .unit .hpfill.low{background:linear-gradient(90deg,#c0453a,#e88a5c);}
+  .unit .hpnum{
+    position:absolute; top:-11px; right:-7px; min-width:21px; text-align:center;
+    background:#171208; border:1px solid var(--edge); color:var(--ink);
+    font-size:12px; font-weight:700; border-radius:8px; padding:0 4px; pointer-events:none;
+  }
+  .float-num{
+    position:absolute; z-index:9; font-size:26px; font-weight:800; pointer-events:none;
+    text-shadow:0 2px 6px rgba(0,0,0,.8); animation:floatUp 1.05s ease forwards;
+    transform:translate(-50%,0);
+  }
+  @keyframes floatUp{0%{opacity:0; margin-top:6px;}18%{opacity:1;}100%{opacity:0; margin-top:-46px;}}
+  #phase-banner{
+    position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
+    pointer-events:none; opacity:0; transition:opacity .25s ease;
+  }
+  #phase-banner.show{opacity:1;}
+  #phase-banner .band{
+    font-size:40px; letter-spacing:.22em; font-variant:small-caps; font-weight:700;
+    padding:12px 46px; border-top:2px solid var(--ember); border-bottom:2px solid var(--ember);
+    background:rgba(16,12,7,.82); color:var(--ember2); text-shadow:0 3px 16px rgba(0,0,0,.8);
+  }
+  #side{flex:1; min-width:300px; display:flex; flex-direction:column; gap:12px;}
+  .card{
+    border:1px solid var(--edge); border-radius:12px; padding:13px 15px;
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    box-shadow:0 10px 26px rgba(0,0,0,.4);
+  }
+  .card h2{font-size:15px; letter-spacing:.16em; text-transform:uppercase; color:var(--ember2); margin-bottom:8px; font-variant:small-caps;}
+  #unit-card .uname{font-size:21px; font-weight:700;}
+  #unit-card .uclass{color:var(--ink-dim); font-style:italic; font-size:13px; margin-bottom:7px;}
+  .statrow{display:flex; gap:14px; flex-wrap:wrap; font-size:14px;}
+  .statrow span b{color:var(--ember2);}
+  .bigbar{height:10px; border-radius:5px; background:rgba(0,0,0,.6); border:1px solid rgba(0,0,0,.8); overflow:hidden; margin:7px 0 3px;}
+  .bigbar .fill{height:100%; background:linear-gradient(90deg,#69b84f,#a4e08a); transition:width .35s ease;}
+  .bigbar .fill.low{background:linear-gradient(90deg,#c0453a,#e88a5c);}
+  #forecast{display:none;}
+  #forecast.show{display:block; border-color:var(--ember);}
+  .fc-row{display:flex; justify-content:space-between; align-items:center; font-size:15px; padding:3px 0;}
+  .fc-row .who{font-weight:700;}
+  .fc-row .dmg{font-size:19px; font-weight:800; color:#ffb199;}
+  .fc-row .dmg.heal{color:#a4e08a;}
+  .fc-note{color:var(--ink-dim); font-size:13px; font-style:italic; margin-top:5px;}
+  .btnrow{display:flex; gap:9px; flex-wrap:wrap; margin-top:11px;}
+  button{
+    font-family:inherit; font-size:15px; cursor:pointer; color:var(--ink);
+    background:linear-gradient(180deg,#4a3820,#352712); border:1px solid var(--edge);
+    border-radius:9px; padding:9px 16px; letter-spacing:.04em;
+    transition:filter .12s ease, transform .08s ease;
+  }
+  button:hover:not(:disabled){filter:brightness(1.22);}
+  button:active:not(:disabled){transform:translateY(1px);}
+  button:disabled{opacity:.42; cursor:default;}
+  button.primary{background:linear-gradient(180deg,#a8641f,#7e4a12); border-color:#d99a4a; color:#fff3df; font-weight:700;}
+  button.danger{background:linear-gradient(180deg,#7e2f26,#5c2019); border-color:#b05548;}
+  #actions{display:none;}
+  #actions.show{display:block;}
+  #log{height:118px; overflow-y:auto; font-size:13.5px; line-height:1.5; color:var(--ink-dim);}
+  #log div b{color:var(--ink);}
+  #log .good{color:#a4e08a;} #log .bad{color:#ef9a8a;}
+  .hintline{color:var(--ink-dim); font-size:13px; font-style:italic; text-align:center; margin-top:4px;}
+  .overlay{
+    position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center;
+    background:rgba(10,7,4,.78); backdrop-filter:blur(3px);
+  }
+  .overlay.show{display:flex;}
+  .sheet{
+    max-width:640px; width:92%; max-height:92vh; overflow-y:auto; text-align:center;
+    border:1px solid var(--edge); border-radius:16px; padding:34px 40px 30px;
+    background:linear-gradient(170deg,#322511,#20180d 75%);
+    box-shadow:0 30px 70px rgba(0,0,0,.7), inset 0 1px 0 rgba(242,178,92,.2);
+  }
+  .sheet h1{font-size:52px; letter-spacing:.12em; font-variant:small-caps; color:var(--ember2);
+    text-shadow:0 4px 24px rgba(224,138,60,.45); margin-bottom:4px;}
+  .sheet h2{font-size:30px; letter-spacing:.1em; font-variant:small-caps; color:var(--ember2); margin-bottom:8px;}
+  .sheet .sub{color:var(--ink-dim); font-style:italic; margin-bottom:18px; font-size:15px; line-height:1.55;}
+  .sheet .rules{text-align:left; font-size:15px; line-height:1.65; margin:0 auto 18px; max-width:520px;}
+  .sheet .rules li{margin-bottom:6px;}
+  .sheet .grade{font-size:74px; font-weight:800; color:var(--ember2); line-height:1.05;
+    text-shadow:0 4px 26px rgba(224,138,60,.5);}
+  .sheet .btnrow{justify-content:center;}
+  .sheet button{font-size:17px; padding:12px 26px;}
+  .roster{display:flex; gap:12px; justify-content:center; margin:16px 0 6px; flex-wrap:wrap;}
+  .roster .r{border:1px solid var(--edge); border-radius:10px; padding:10px 14px; background:rgba(0,0,0,.25); min-width:132px;}
+  .roster .r .rn{font-weight:700; font-size:16px;}
+  .roster .r .rc{color:var(--ink-dim); font-size:12.5px; font-style:italic;}
+  .roster .r .rs{font-size:13px; margin-top:4px;}
+  @media (max-width:980px){ main{flex-direction:column;} #side{width:100%;} }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Ashen <span class="flame">Banner</span></h1>
+    <span class="tag">three banners against the ash — a turn-based tactics game</span>
+    <span class="spacer"></span>
+    <span class="hud-chip" id="hud-level">Level <b>—</b></span>
+    <span class="hud-chip" id="hud-turn">Turn <b>—</b></span>
+    <span class="hud-chip" id="hud-phase">Phase <b>—</b></span>
+  </header>
+  <main>
+    <div id="board-wrap">
+      <div id="board"></div>
+      <div id="phase-banner"><div class="band" id="phase-band">Player Phase</div></div>
+    </div>
+    <div id="side">
+      <div class="card" id="unit-card">
+        <h2>Unit</h2>
+        <div class="uname" id="uc-name">No unit selected</div>
+        <div class="uclass" id="uc-class">Click one of your blue units to command it.</div>
+        <div class="bigbar"><div class="fill" id="uc-hpfill" style="width:100%"></div></div>
+        <div class="statrow" id="uc-stats"></div>
+      </div>
+      <div class="card" id="forecast">
+        <h2 id="fc-title">Forecast</h2>
+        <div id="fc-body"></div>
+        <div class="btnrow">
+          <button class="primary" id="fc-confirm">Strike</button>
+          <button id="fc-cancel">Back</button>
+        </div>
+      </div>
+      <div class="card" id="actions">
+        <h2 id="act-title">Orders</h2>
+        <div class="btnrow" style="margin-top:0">
+          <button class="primary" id="act-attack">Attack</button>
+          <button id="act-heal">Heal</button>
+          <button id="act-wait">Wait</button>
+          <button id="act-undo">Undo move</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Battle log</h2>
+        <div id="log"></div>
+      </div>
+      <div class="btnrow" style="margin-top:0">
+        <button class="primary" id="btn-end" style="flex:1">End turn (E)</button>
+        <button id="btn-help">How to play</button>
+        <button id="btn-mute">Sound: on</button>
+        <button id="btn-restart">Restart</button>
+      </div>
+      <div class="hintline">Click a blue unit, then a highlighted tile. Arrow keys + Enter work too; Tab cycles units.</div>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="ov-title">
+  <div class="sheet">
+    <h1>Ashen Banner</h1>
+    <div class="sub">The ford is ash, the pines are ash, and the Warlord has planted his
+      standard on the old fort. Three banners still fly. Yours.</div>
+    <div class="roster" id="roster"></div>
+    <div class="btnrow">
+      <button class="primary" id="btn-start">Begin the campaign</button>
+      <button id="btn-how">How to play</button>
+    </div>
+    <div class="sub" style="margin:16px 0 0">Three battles · forest and fort give cover · hills sharpen attacks · the river cannot be crossed</div>
+  </div>
+</div>
+
+<div class="overlay" id="ov-help">
+  <div class="sheet">
+    <h2>How to play</h2>
+    <ul class="rules">
+      <li><b>Goal:</b> defeat every enemy on the map. If all three of your units fall, the banner falls.</li>
+      <li><b>Your phase:</b> click a blue unit to see where it can move (blue tiles). Click a tile to move, then choose <b>Attack</b>, <b>Heal</b> (Cleric only) or <b>Wait</b>. You may also attack without moving, and undo a move before acting.</li>
+      <li><b>Forecast:</b> before striking you see the damage you will deal and the counterattack you will take, if the foe survives and you stand within its range.</li>
+      <li><b>Ranges:</b> the Knight strikes adjacent foes. The Archer shoots 2–3 tiles away and cannot hit adjacent enemies. The Cleric heals an ally 1–2 tiles away for 10 HP, or makes a weak attack.</li>
+      <li><b>Terrain:</b> forest costs 2 movement and gives +2 defence. A hill costs 2, gives +1 defence and +1 attack. The fort gives +2 defence and restores 3 HP at the start of your phase. Water cannot be entered.</li>
+      <li><b>Enemy phase:</b> after you end your turn, every red unit hunts. They favour finishing blows and soft targets — guard your Cleric.</li>
+      <li><b>Campaign:</b> three battles. Between battles your company recovers half its wounds, and the fallen return at half strength. Fewer turns and fewer losses earn a better grade.</li>
+      <li><b>Keys:</b> arrows/WASD move the cursor, Enter selects, Esc cancels, Tab cycles units, E ends the turn, M mutes.</li>
+    </ul>
+    <div class="btnrow"><button class="primary" id="btn-help-close">To battle</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ov-clear">
+  <div class="sheet">
+    <h2 id="clear-title">Battle won</h2>
+    <div class="sub" id="clear-sub"></div>
+    <div class="btnrow"><button class="primary" id="btn-next">Next battle</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ov-end">
+  <div class="sheet">
+    <h2 id="end-title">The banner flies</h2>
+    <div class="grade" id="end-grade">S</div>
+    <div class="sub" id="end-sub"></div>
+    <div class="btnrow">
+      <button class="primary" id="btn-again">Play again</button>
+      <button id="btn-end-title">Title screen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============================== data ============================== */
+const W = 6, H = 6, TILE = 90; // TILE = 86px tile + 4px gap
+const TERRAIN = {
+  '.': {name:'Plain',  cls:'t-plain',  glyph:'',   cost:1, def:0, atk:0},
+  'F': {name:'Forest', cls:'t-forest', glyph:'♣',  cost:2, def:2, atk:0},
+  'H': {name:'Hill',   cls:'t-hill',   glyph:'▲',  cost:2, def:1, atk:1},
+  '~': {name:'River',  cls:'t-water',  glyph:'≈',  cost:99, def:0, atk:0},
+  'C': {name:'Fort',   cls:'t-fort',   glyph:'♜',  cost:1, def:2, atk:0},
+};
+const CLASSES = {
+  knight:  {label:'Knight',   hp:26, atk:9,  def:4, move:3, minR:1, maxR:1},
+  archer:  {label:'Archer',   hp:18, atk:8,  def:2, move:3, minR:2, maxR:3},
+  cleric:  {label:'Cleric',   hp:18, atk:5,  def:2, move:3, minR:1, maxR:2, heal:10, healMin:1, healMax:2},
+  brigand: {label:'Brigand',  hp:20, atk:8,  def:2, move:3, minR:1, maxR:1},
+  raider:  {label:'Raider',   hp:16, atk:7,  def:1, move:4, minR:1, maxR:1},
+  hexbow:  {label:'Hexbow',   hp:16, atk:7,  def:1, move:3, minR:2, maxR:3},
+  warlord: {label:'Warlord',  hp:34, atk:11, def:4, move:3, minR:1, maxR:1, boss:true},
+};
+const COMPANY = [
+  {cls:'knight', name:'Ser Brannic'},
+  {cls:'archer', name:'Wren'},
+  {cls:'cleric', name:'Sister Odile'},
+];
+const LEVELS = [
+  {
+    name:'I · The Ashen Ford',
+    intro:'Brigands hold the far bank. Cross the ford and break them.',
+    terrain:[
+      '..F...',
+      '.~~.F.',
+      '...H..',
+      '.F..~.',
+      '...F~.',
+      '..C...',
+    ],
+    playerStart:[[1,5],[0,4],[0,5]],
+    enemies:[
+      {cls:'brigand', name:'Ford Brigand', x:4, y:0},
+      {cls:'raider',  name:'Ash Raider',   x:3, y:1},
+      {cls:'brigand', name:'Ford Brigand', x:5, y:2},
+    ],
+  },
+  {
+    name:'II · Pinewatch Hollow',
+    intro:'A hexbow watches from the pines. Keep to the trees and close the distance.',
+    terrain:[
+      'F....F',
+      '.FF.H.',
+      '..~~..',
+      '.H~~F.',
+      '..F...',
+      '.C..F.',
+    ],
+    playerStart:[[1,5],[2,5],[0,5]],
+    enemies:[
+      {cls:'hexbow',  name:'Pine Hexbow',  x:5, y:0},
+      {cls:'brigand', name:'Hollow Brigand', x:2, y:0},
+      {cls:'raider',  name:'Ash Raider',   x:0, y:1},
+      {cls:'brigand', name:'Hollow Brigand', x:4, y:2},
+    ],
+  },
+  {
+    name:'III · The Warlord’s Standard',
+    intro:'The Warlord himself holds the old fort. End it here.',
+    terrain:[
+      '..CC..',
+      '.F..F.',
+      '..HH..',
+      '.~..~.',
+      '.F..F.',
+      '..C...',
+    ],
+    playerStart:[[2,5],[1,5],[3,5]],
+    enemies:[
+      {cls:'warlord', name:'Warlord Vesskar', x:3, y:0},
+      {cls:'hexbow',  name:'Standard Hexbow', x:0, y:0},
+      {cls:'brigand', name:'Standard Guard',  x:5, y:1},
+      {cls:'raider',  name:'Ash Raider',      x:1, y:2},
+      {cls:'brigand', name:'Standard Guard',  x:4, y:2},
+    ],
+  },
+];
+const ICONS = {
+  knight:'<svg viewBox="0 0 24 24" fill="none" stroke="#eaf4ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 16.5 7.5"/><path d="M14 4l6 6-3.2.6L14.6 7.4z" fill="#eaf4ff"/><path d="M4 15l5 5M3.5 20.5 6 18"/></svg>',
+  archer:'<svg viewBox="0 0 24 24" fill="none" stroke="#eaf4ff" stroke-width="1.9" stroke-linecap="round"><path d="M7 3c5 4.5 5 13.5 0 18"/><path d="M7 3v18"/><path d="M7 12h11M14.5 8.5 18 12l-3.5 3.5"/></svg>',
+  cleric:'<svg viewBox="0 0 24 24" fill="none" stroke="#eaf4ff" stroke-width="1.9" stroke-linecap="round"><path d="M12 21V9"/><circle cx="12" cy="5.5" r="3"/><path d="M12 3.8v3.4M10.3 5.5h3.4"/></svg>',
+  brigand:'<svg viewBox="0 0 24 24" fill="none" stroke="#ffe9e4" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21 15 6"/><path d="M13 3c3.5.4 6 3 6.4 6.4L15 12c.2-3.4-.6-6.4-2-9z" fill="#ffe9e4"/></svg>',
+  raider:'<svg viewBox="0 0 24 24" fill="none" stroke="#ffe9e4" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c6-1 13-8 15-15-7 2-14 9-15 15z" fill="#ffe9e4" fill-opacity=".25"/><path d="M4 20 19 5"/></svg>',
+  hexbow:'<svg viewBox="0 0 24 24" fill="none" stroke="#ffe9e4" stroke-width="1.9" stroke-linecap="round"><path d="M17 3c-5 4.5-5 13.5 0 18"/><path d="M17 3v18"/><path d="M17 12H6M9.5 8.5 6 12l3.5 3.5"/></svg>',
+  warlord:'<svg viewBox="0 0 24 24" fill="none" stroke="#ffe9b0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16M5 18 3.5 8l5.5 4L12 5l3 7 5.5-4L19 18z" fill="#ffe9b0" fill-opacity=".3"/></svg>',
+};
+
+/* ============================== state ============================== */
+const S = {
+  screen:'title',        // title | battle | clear | end
+  level:0, turn:1, phase:'player', busy:false,
+  units:[], companyHp:[], // companyHp persists across levels
+  selected:null, mode:'idle', // idle | moved | targeting | healing | forecast
+  reach:new Map(), pathPreview:[], preMove:null,
+  forecast:null, cursor:{x:1,y:5},
+  stats:{turns:0, losses:0, kills:0},
+  muted:false,
+};
+let uid = 1;
+const $ = id => document.getElementById(id);
+const boardEl = $('board');
+const key = (x,y) => x + ',' + y;
+const inBounds = (x,y) => x>=0 && y>=0 && x<W && y<H;
+const dist = (a,b) => Math.abs(a.x-b.x) + Math.abs(a.y-b.y);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function terrainAt(x,y){ return TERRAIN[LEVELS[S.level].terrain[y][x]]; }
+function unitAt(x,y){ return S.units.find(u => u.alive && u.x===x && u.y===y) || null; }
+function foesOf(u){ return S.units.filter(v => v.alive && v.side !== u.side); }
+function alliesOf(u){ return S.units.filter(v => v.alive && v.side === u.side && v !== u); }
+
+function makeUnit(side, cls, name, x, y, hpOverride){
+  const c = CLASSES[cls];
+  return {
+    id: uid++, side, cls, name, x, y,
+    hp: hpOverride ?? c.hp, maxHp: c.hp,
+    atk:c.atk, def:c.def, move:c.move, minR:c.minR, maxR:c.maxR,
+    heal:c.heal || 0, boss:!!c.boss,
+    acted:false, alive:true, el:null,
+  };
+}
+
+/* ============================== movement ============================== */
+// Dijkstra over the grid. Enemy-occupied tiles block passage; ally tiles can be
+// passed through but not stopped on. Returns Map key -> {x,y,cost,prev}.
+function reachable(u){
+  const start = {x:u.x, y:u.y, cost:0, prev:null};
+  const best = new Map([[key(u.x,u.y), start]]);
+  const queue = [start];
+  while (queue.length){
+    queue.sort((a,b) => a.cost - b.cost);
+    const cur = queue.shift();
+    if (best.get(key(cur.x,cur.y)) !== cur) continue;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = cur.x+dx, ny = cur.y+dy;
+      if (!inBounds(nx,ny)) continue;
+      const t = terrainAt(nx,ny);
+      if (t.cost >= 99) continue;
+      const occ = unitAt(nx,ny);
+      if (occ && occ.side !== u.side) continue;
+      const cost = cur.cost + t.cost;
+      if (cost > u.move) continue;
+      const k = key(nx,ny);
+      if (!best.has(k) || best.get(k).cost > cost){
+        const node = {x:nx, y:ny, cost, prev:cur};
+        best.set(k, node);
+        queue.push(node);
+      }
+    }
+  }
+  // cannot stop on an occupied tile (other than own start)
+  for (const [k,node] of [...best]){
+    const occ = unitAt(node.x, node.y);
+    if (occ && occ !== u) best.delete(k);
+  }
+  return best;
+}
+function pathTo(node){
+  const path = [];
+  for (let n = node; n; n = n.prev) path.unshift({x:n.x, y:n.y});
+  return path;
+}
+
+/* ============================== combat ============================== */
+function damageOf(attacker, defender, fromTile){
+  const atkBonus = terrainAt(fromTile.x, fromTile.y).atk;
+  const defBonus = terrainAt(defender.x, defender.y).def;
+  return Math.max(1, attacker.atk + atkBonus - defender.def - defBonus);
+}
+function inRange(u, fromTile, target){
+  const d = Math.abs(fromTile.x-target.x) + Math.abs(fromTile.y-target.y);
+  return d >= u.minR && d <= u.maxR;
+}
+function forecast(attacker, defender, fromTile){
+  const dealt = damageOf(attacker, defender, fromTile);
+  const kills = dealt >= defender.hp;
+  let counter = 0;
+  if (!kills && inRange(defender, defender, {...attacker, x:fromTile.x, y:fromTile.y}))
+    counter = damageOf(defender, attacker, defender);
+  return {dealt, kills, counter, counterKills: counter >= attacker.hp};
+}
+function healAmount(cleric, target){
+  return Math.min(cleric.heal, target.maxHp - target.hp);
+}
+
+/* ============================== enemy AI ============================== */
+// Score every (stop tile, target) pair the enemy can reach this turn; fall back
+// to advancing on the nearest banner when no blow can be struck.
+function planEnemy(u){
+  const reach = reachable(u);
+  const targets = foesOf(u);
+  let best = null;
+  for (const node of reach.values()){
+    const tDef = terrainAt(node.x, node.y).def;
+    for (const target of targets){
+      if (!inRange(u, node, target)) continue;
+      const f = forecast(u, target, node);
+      let score = f.dealt * 2 - f.counter * 1.6 + tDef * 2;
+      if (f.kills) score += 45;
+      if (f.counterKills) score -= 30;
+      if (target.cls === 'cleric') score += 5;      // cut off the healing
+      if (target.cls === 'archer') score += 2.5;
+      score -= target.hp * 0.12;                    // finish the wounded
+      score -= node.cost * 0.05;
+      if (!best || score > best.score) best = {score, node, target};
+    }
+  }
+  if (best) return best;
+  // advance: minimise distance to the nearest foe, prefer cover, ranged units
+  // keep a little standoff so they can shoot next turn.
+  let bestMove = null;
+  for (const node of reach.values()){
+    const tDef = terrainAt(node.x, node.y).def;
+    let nearest = 99;
+    for (const target of targets) nearest = Math.min(nearest, Math.abs(node.x-target.x)+Math.abs(node.y-target.y));
+    let score = -nearest * 3 + tDef * 2 - node.cost * 0.05;
+    if (u.minR > 1 && nearest === 1) score -= 4;    // bowmen dislike being cornered
+    if (!bestMove || score > bestMove.score) bestMove = {score, node, target:null};
+  }
+  return bestMove;
+}
+
+/* ============================== sound ============================== */
+let audioCtx = null;
+function ensureAudio(){
+  if (!audioCtx){
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function tone(freq, dur, type, gain, slideTo, delay){
+  if (S.muted || !audioCtx) return;
+  const t0 = audioCtx.currentTime + (delay || 0);
+  const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+  osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(gain || .12, t0);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  osc.connect(g).connect(audioCtx.destination);
+  osc.start(t0); osc.stop(t0 + dur + .02);
+}
+function noiseBurst(dur, gain, freq, delay){
+  if (S.muted || !audioCtx) return;
+  const t0 = audioCtx.currentTime + (delay || 0);
+  const len = Math.max(1, audioCtx.sampleRate * dur);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i=0;i<len;i++) data[i] = (Math.random()*2-1) * (1 - i/len);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const f = audioCtx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq || 900;
+  const g = audioCtx.createGain(); g.gain.value = gain || .18;
+  src.connect(f).connect(g).connect(audioCtx.destination);
+  src.start(t0);
+}
+const sfx = {
+  select(){ tone(660,.07,'triangle',.07); },
+  move(){ noiseBurst(.09,.05,500); tone(210,.08,'sine',.05,160); },
+  sword(){ noiseBurst(.16,.22,2400); tone(150,.18,'square',.07,70); },
+  bow(){ tone(900,.16,'sawtooth',.05,240); noiseBurst(.1,.08,3200,.02); },
+  heal(){ [523,659,784].forEach((f,i)=>tone(f,.22,'sine',.09,null,i*.09)); },
+  hurt(){ tone(190,.16,'square',.09,110); },
+  death(){ tone(320,.5,'triangle',.12,60); noiseBurst(.35,.12,400); },
+  banner(){ tone(392,.28,'triangle',.1); tone(587,.34,'triangle',.1,null,.12); },
+  victory(){ [392,523,659,784].forEach((f,i)=>tone(f,.4,'triangle',.11,null,i*.15)); },
+  defeat(){ [392,330,262,196].forEach((f,i)=>tone(f,.45,'triangle',.11,null,i*.18)); },
+  denied(){ tone(160,.12,'square',.06,120); },
+};
+
+/* ============================== rendering ============================== */
+const tileEls = new Map();
+function buildBoard(){
+  boardEl.innerHTML = '';
+  tileEls.clear();
+  const rows = LEVELS[S.level].terrain;
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const t = TERRAIN[rows[y][x]];
+    const el = document.createElement('div');
+    el.className = 'tile ' + t.cls + ((x+y)%2 ? ' alt' : '') + ' terrain-tip';
+    el.style.left = (x*TILE) + 'px'; el.style.top = (y*TILE) + 'px';
+    el.dataset.x = x; el.dataset.y = y;
+    el.title = t.name + (t.def ? ` · +${t.def} defence` : '') + (t.atk ? ` · +${t.atk} attack` : '') +
+               (t.cost >= 99 ? ' · impassable' : t.cost > 1 ? ` · ${t.cost} movement` : '');
+    if (t.glyph) el.innerHTML = `<span class="glyph">${t.glyph}</span><span class="tname">${t.name}</span>`;
+    el.addEventListener('click', () => onTileClick(x,y));
+    el.addEventListener('mouseenter', () => onTileHover(x,y));
+    boardEl.appendChild(el);
+    tileEls.set(key(x,y), el);
+  }
+}
+function unitEl(u){
+  const el = document.createElement('div');
+  el.className = 'unit ' + (u.side === 'player' ? 'ally' : 'foe') + (u.boss ? ' boss' : '');
+  el.innerHTML = ICONS[u.cls] +
+    `<span class="hpnum">${u.hp}</span><span class="hpbar"><span class="hpfill" style="display:block"></span></span>`;
+  el.title = `${u.name} — ${CLASSES[u.cls].label}`;
+  el.addEventListener('click', ev => { ev.stopPropagation(); onTileClick(u.x, u.y); });
+  boardEl.appendChild(el);
+  u.el = el;
+  placeUnit(u);
+  return el;
+}
+function placeUnit(u){
+  if (!u.el) return;
+  u.el.style.left = (u.x*TILE) + 'px';
+  u.el.style.top = (u.y*TILE) + 'px';
+  u.el.querySelector('.hpnum').textContent = Math.max(0, u.hp);
+  const fill = u.el.querySelector('.hpfill');
+  fill.style.width = Math.max(0, u.hp / u.maxHp * 100) + '%';
+  fill.className = 'hpfill' + (u.hp <= u.maxHp * .35 ? ' low' : '');
+  u.el.classList.toggle('acted', u.side === 'player' && u.acted && S.phase === 'player');
+  u.el.classList.toggle('selected', S.selected === u);
+}
+function refreshUnits(){ for (const u of S.units) if (u.alive) placeUnit(u); }
+function clearHints(){
+  for (const el of tileEls.values())
+    el.classList.remove('move-hint','path-hint','atk-hint','heal-hint','cursor');
+  for (const u of S.units) if (u.el) u.el.classList.remove('targetable');
+}
+function showCursor(){
+  const el = tileEls.get(key(S.cursor.x, S.cursor.y));
+  if (el) el.classList.add('cursor');
+}
+function floatNum(x, y, text, color){
+  const el = document.createElement('div');
+  el.className = 'float-num';
+  el.textContent = text;
+  el.style.color = color;
+  el.style.left = (x*TILE + TILE/2) + 'px';
+  el.style.top = (y*TILE + 8) + 'px';
+  boardEl.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+function log(html){
+  const el = $('log');
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+async function phaseBanner(text){
+  $('phase-band').textContent = text;
+  $('phase-banner').classList.add('show');
+  sfx.banner();
+  await sleep(850);
+  $('phase-banner').classList.remove('show');
+  await sleep(180);
+}
+function updateHud(){
+  $('hud-level').innerHTML = 'Battle <b>' + LEVELS[S.level].name + '</b>';
+  $('hud-turn').innerHTML = 'Turn <b>' + S.turn + '</b>';
+  $('hud-phase').innerHTML = 'Phase <b>' + (S.phase === 'player' ? 'Yours' : 'Enemy') + '</b>';
+  $('btn-end').disabled = S.phase !== 'player' || S.busy || S.screen !== 'battle';
+}
+function showUnitCard(u){
+  if (!u){
+    $('uc-name').textContent = 'No unit selected';
+    $('uc-class').textContent = 'Click one of your blue units to command it.';
+    $('uc-hpfill').style.width = '100%';
+    $('uc-stats').innerHTML = '';
+    return;
+  }
+  const c = CLASSES[u.cls];
+  $('uc-name').textContent = u.name;
+  $('uc-class').textContent = c.label + (u.side === 'player' ? ' · your banner' : ' · enemy') +
+    ' · standing on ' + terrainAt(u.x,u.y).name.toLowerCase();
+  const fill = $('uc-hpfill');
+  fill.style.width = Math.max(0, u.hp/u.maxHp*100) + '%';
+  fill.className = 'fill' + (u.hp <= u.maxHp*.35 ? ' low' : '');
+  const range = u.minR === u.maxR ? u.minR : u.minR + '–' + u.maxR;
+  $('uc-stats').innerHTML =
+    `<span>HP <b>${u.hp}/${u.maxHp}</b></span><span>ATK <b>${u.atk}</b></span>` +
+    `<span>DEF <b>${u.def}</b></span><span>MOVE <b>${u.move}</b></span><span>RANGE <b>${range}</b></span>` +
+    (u.heal ? `<span>HEAL <b>${u.heal}</b></span>` : '');
+}
+
+/* ============================== flow ============================== */
+function startCampaign(){
+  S.companyHp = COMPANY.map(c => CLASSES[c.cls].hp);
+  S.stats = {turns:0, losses:0, kills:0};
+  startLevel(0);
+}
+function startLevel(idx){
+  S.level = idx; S.turn = 1; S.phase = 'player'; S.screen = 'battle';
+  S.selected = null; S.mode = 'idle'; S.busy = false; S.forecast = null;
+  const L = LEVELS[idx];
+  S.units = [];
+  COMPANY.forEach((c, i) => {
+    const [x,y] = L.playerStart[i];
+    S.units.push(makeUnit('player', c.cls, c.name, x, y, S.companyHp[i]));
+  });
+  for (const e of L.enemies) S.units.push(makeUnit('enemy', e.cls, e.name, e.x, e.y));
+  buildBoard();
+  for (const u of S.units) unitEl(u);
+  $('log').innerHTML = '';
+  log(`<b>${L.name}</b> — ${L.intro}`);
+  hideOverlays();
+  $('forecast').classList.remove('show');
+  $('actions').classList.remove('show');
+  showUnitCard(S.units[0]);
+  S.cursor = {x:S.units[0].x, y:S.units[0].y};
+  clearHints(); showCursor();
+  updateHud();
+  phaseBanner('Player Phase');
+}
+function hideOverlays(){
+  for (const id of ['ov-title','ov-help','ov-clear','ov-end']) $(id).classList.remove('show');
+}
+function selectUnit(u){
+  S.selected = u;
+  S.mode = 'idle';
+  S.preMove = null;
+  S.reach = reachable(u);
+  $('forecast').classList.remove('show');
+  $('actions').classList.remove('show');
+  clearHints(); showCursor();
+  for (const node of S.reach.values())
+    if (node.cost > 0) tileEls.get(key(node.x,node.y)).classList.add('move-hint');
+  // foes already in range can be struck without moving
+  for (const foe of foesOf(u))
+    if (inRange(u, u, foe)){
+      tileEls.get(key(foe.x,foe.y)).classList.add('atk-hint');
+      foe.el.classList.add('targetable');
+    }
+  showUnitCard(u);
+  refreshUnits();
+  sfx.select();
+  // orders are available from a standstill too (strike/heal without moving)
+  if (targetsFrom(u).length || healTargetsFrom(u).length) showActions(false);
+}
+function deselect(){
+  S.selected = null; S.mode = 'idle'; S.forecast = null;
+  $('forecast').classList.remove('show');
+  $('actions').classList.remove('show');
+  clearHints(); showCursor();
+  refreshUnits();
+}
+function onTileHover(x, y){
+  if (S.screen !== 'battle' || S.busy || S.phase !== 'player') return;
+  S.cursor = {x, y};
+  for (const el of tileEls.values()) el.classList.remove('cursor','path-hint');
+  showCursor();
+  const u = S.selected;
+  if (u && S.mode === 'idle' && S.reach.has(key(x,y))){
+    for (const p of pathTo(S.reach.get(key(x,y))))
+      tileEls.get(key(p.x,p.y)).classList.add('path-hint');
+  }
+  const occ = unitAt(x,y);
+  if (occ && S.mode === 'idle') showUnitCard(occ);
+  else if (u) showUnitCard(u);
+}
+function onTileClick(x, y){
+  ensureAudio();
+  if (S.screen !== 'battle' || S.busy || S.phase !== 'player') return;
+  S.cursor = {x, y};
+  const occ = unitAt(x, y);
+  const u = S.selected;
+
+  if (S.mode === 'targeting' || S.mode === 'healing'){
+    if (occ && occ !== u){
+      const wantFoe = S.mode === 'targeting';
+      if ((wantFoe && occ.side === 'enemy') || (!wantFoe && occ.side === 'player')){
+        if (wantFoe && inRange(u, u, occ)) return openForecast(u, occ, false);
+        if (!wantFoe && occ.hp < occ.maxHp && dist(u, occ) >= u.minR && dist(u, occ) <= (CLASSES[u.cls].healMax || 0))
+          return openForecast(u, occ, true);
+      }
+    }
+    sfx.denied();
+    return;
+  }
+  if (S.mode === 'forecast') return;
+
+  if (occ && occ.side === 'player'){
+    if (u === occ && S.mode === 'idle') return showActions(true); // stay and take orders
+    if (occ.acted){ showUnitCard(occ); sfx.denied(); return; }
+    if (S.mode === 'moved') return; // finish current orders first
+    return selectUnit(occ);
+  }
+  if (!u) { if (occ) showUnitCard(occ); return; }
+
+  if (S.mode === 'idle'){
+    if (occ && occ.side === 'enemy' && inRange(u, u, occ)) return openForecast(u, occ, false);
+    const node = S.reach.get(key(x,y));
+    if (node && node.cost > 0 && !occ) return moveSelected(node);
+    if (x === u.x && y === u.y) return showActions(true);
+    sfx.denied();
+  }
+}
+async function moveSelected(node){
+  const u = S.selected;
+  S.busy = true; updateHud();
+  S.preMove = {x:u.x, y:u.y};
+  const path = pathTo(node);
+  clearHints(); showCursor();
+  for (const step of path.slice(1)){
+    u.x = step.x; u.y = step.y;
+    placeUnit(u); sfx.move();
+    await sleep(190);
+  }
+  S.busy = false;
+  S.mode = 'moved';
+  showUnitCard(u);
+  showActions(true);
+  updateHud();
+}
+function targetsFrom(u){
+  return foesOf(u).filter(f => inRange(u, u, f));
+}
+function healTargetsFrom(u){
+  if (!u.heal) return [];
+  return alliesOf(u).filter(a => a.hp < a.maxHp &&
+    dist(u,a) >= CLASSES[u.cls].healMin && dist(u,a) <= CLASSES[u.cls].healMax);
+}
+// commitMove=true once the unit has moved (or chosen to stay): movement is
+// spent. From a fresh selection the panel shows but movement stays open.
+function showActions(commitMove){
+  const u = S.selected;
+  if (!u) return;
+  if (commitMove) S.mode = 'moved';
+  if (S.mode === 'moved'){ clearHints(); showCursor(); }
+  $('act-title').textContent = 'Orders — ' + u.name;
+  $('act-attack').disabled = targetsFrom(u).length === 0;
+  $('act-heal').style.display = u.heal ? '' : 'none';
+  $('act-heal').disabled = healTargetsFrom(u).length === 0;
+  $('act-undo').disabled = !S.preMove;
+  $('actions').classList.add('show');
+  refreshUnits();
+}
+function beginTargeting(heal){
+  const u = S.selected;
+  S.targetFromMoved = (S.mode === 'moved');
+  S.mode = heal ? 'healing' : 'targeting';
+  $('actions').classList.remove('show');
+  clearHints(); showCursor();
+  const list = heal ? healTargetsFrom(u) : targetsFrom(u);
+  for (const t of list){
+    tileEls.get(key(t.x,t.y)).classList.add(heal ? 'heal-hint' : 'atk-hint');
+    t.el.classList.add('targetable');
+  }
+  log(heal ? `Choose an ally for <b>${u.name}</b> to heal.` : `Choose a foe for <b>${u.name}</b> to strike.`);
+}
+function openForecast(attacker, target, isHeal){
+  S.mode = 'forecast';
+  S.forecast = {attacker, target, isHeal};
+  clearHints(); showCursor();
+  $('actions').classList.remove('show');
+  const body = $('fc-body');
+  if (isHeal){
+    $('fc-title').textContent = 'Heal';
+    $('fc-confirm').textContent = 'Heal';
+    body.innerHTML =
+      `<div class="fc-row"><span class="who">${attacker.name}</span><span class="dmg heal">+${healAmount(attacker,target)} HP</span></div>` +
+      `<div class="fc-row"><span>${target.name}</span><span>${target.hp} → ${target.hp + healAmount(attacker,target)} HP</span></div>` +
+      `<div class="fc-note">The Cleric's prayer mends wounds. No counterattack.</div>`;
+  } else {
+    const f = forecast(attacker, target, attacker);
+    $('fc-title').textContent = 'Forecast';
+    $('fc-confirm').textContent = 'Strike';
+    body.innerHTML =
+      `<div class="fc-row"><span class="who">${attacker.name}</span><span class="dmg">${f.dealt} dmg</span></div>` +
+      `<div class="fc-row"><span>${target.name}</span><span>${target.hp} → ${Math.max(0, target.hp - f.dealt)} HP${f.kills ? ' · <b>falls</b>' : ''}</span></div>` +
+      (f.counter > 0
+        ? `<div class="fc-row"><span>Counter</span><span class="dmg">${f.counter} dmg</span></div>` +
+          `<div class="fc-row"><span>${attacker.name}</span><span>${attacker.hp} → ${Math.max(0, attacker.hp - f.counter)} HP${f.counterKills ? ' · <b>falls</b>' : ''}</span></div>`
+        : `<div class="fc-note">${f.kills ? 'A finishing blow — no counter.' : 'No counter: you stand outside its range.'}</div>`);
+  }
+  $('forecast').classList.add('show');
+  showUnitCard(target);
+  sfx.select();
+}
+async function confirmForecast(){
+  const {attacker, target, isHeal} = S.forecast;
+  $('forecast').classList.remove('show');
+  S.forecast = null;
+  S.busy = true; updateHud();
+  if (isHeal){
+    const amt = healAmount(attacker, target);
+    target.hp += amt;
+    sfx.heal();
+    floatNum(target.x, target.y, '+' + amt, '#a4e08a');
+    log(`<b>${attacker.name}</b> heals <b>${target.name}</b> for <span class="good">${amt} HP</span>.`);
+    placeUnit(target);
+    await sleep(480);
+  } else {
+    await resolveStrike(attacker, target);
+  }
+  attacker.acted = true;
+  S.busy = false;
+  deselect();
+  updateHud();
+  await afterAction();
+}
+async function resolveStrike(attacker, defender){
+  const f = forecast(attacker, defender, attacker);
+  if (attacker.maxR > 1) sfx.bow(); else sfx.sword();
+  defender.hp -= f.dealt;
+  defender.el.classList.add('hit');
+  floatNum(defender.x, defender.y, '-' + f.dealt, '#ffb199');
+  log(`<b>${attacker.name}</b> strikes <b>${defender.name}</b> for <span class="${defender.side==='enemy'?'good':'bad'}">${f.dealt}</span>.`);
+  placeUnit(defender);
+  await sleep(520);
+  defender.el.classList.remove('hit');
+  if (defender.hp <= 0) await killUnit(defender, attacker);
+  else if (f.counter > 0){
+    await sleep(160);
+    if (defender.maxR > 1) sfx.bow(); else sfx.sword();
+    attacker.hp -= f.counter;
+    attacker.el.classList.add('hit');
+    floatNum(attacker.x, attacker.y, '-' + f.counter, '#ffb199');
+    log(`<b>${defender.name}</b> counters for <span class="${attacker.side==='enemy'?'good':'bad'}">${f.counter}</span>.`);
+    placeUnit(attacker);
+    await sleep(520);
+    attacker.el.classList.remove('hit');
+    if (attacker.hp <= 0) await killUnit(attacker, defender);
+  }
+}
+async function killUnit(u, killer){
+  u.alive = false; u.hp = 0;
+  sfx.death();
+  u.el.classList.add('dying');
+  log(`<b>${u.name}</b> has fallen${killer ? ' to ' + killer.name : ''}.`);
+  if (u.side === 'player') S.stats.losses++;
+  else S.stats.kills++;
+  await sleep(420);
+  u.el.remove(); u.el = null;
+}
+async function afterAction(){
+  if (checkBattleEnd()) return;
+  const ready = S.units.filter(u => u.alive && u.side === 'player' && !u.acted);
+  if (ready.length === 0){
+    await sleep(350);
+    endPlayerPhase();
+  } else {
+    selectUnit(ready[0]);
+  }
+}
+function checkBattleEnd(){
+  const foesLeft = S.units.some(u => u.alive && u.side === 'enemy');
+  const mineLeft = S.units.some(u => u.alive && u.side === 'player');
+  if (!mineLeft){ campaignEnd(false); return true; }
+  if (!foesLeft){
+    // remember company wounds for the next battle
+    COMPANY.forEach((c, i) => {
+      const u = S.units.find(v => v.side === 'player' && v.cls === c.cls);
+      S.companyHp[i] = u && u.alive ? u.hp : 0;
+    });
+    if (S.level >= LEVELS.length - 1) campaignEnd(true);
+    else levelClear();
+    return true;
+  }
+  return false;
+}
+function levelClear(){
+  S.screen = 'clear';
+  sfx.victory();
+  $('clear-title').textContent = LEVELS[S.level].name + ' — won';
+  $('clear-sub').textContent =
+    `The field is yours in ${S.turn} turn${S.turn===1?'':'s'}. The company binds its wounds ` +
+    `(half restored, the fallen return at half strength) and marches on: ${LEVELS[S.level+1].name}.`;
+  $('ov-clear').classList.add('show');
+  updateHud();
+}
+function campaignEnd(won){
+  S.screen = 'end';
+  if (won) sfx.victory(); else sfx.defeat();
+  const totalTurns = S.stats.turns + S.turn;
+  let grade = '—';
+  if (won){
+    const score = totalTurns + S.stats.losses * 6;
+    grade = score <= 16 ? 'S' : score <= 22 ? 'A' : score <= 30 ? 'B' : 'C';
+  }
+  $('end-title').textContent = won ? 'The banner flies' : 'The banner falls';
+  $('end-grade').textContent = won ? grade : '✕';
+  $('end-sub').textContent = won
+    ? `Warlord Vesskar is broken and the ash roads are open again. Campaign: ${totalTurns} turns, ` +
+      `${S.stats.kills} foes felled, ${S.stats.losses} of your company lost along the way.`
+    : `The ash takes another banner. You reached ${LEVELS[S.level].name} and felled ${S.stats.kills} foes. ` +
+      `Guard the Cleric, use the trees, and try again.`;
+  $('ov-end').classList.add('show');
+  updateHud();
+}
+async function endPlayerPhase(){
+  if (S.phase !== 'player' || S.busy || S.screen !== 'battle') return;
+  deselect();
+  S.phase = 'enemy'; S.busy = true;
+  updateHud();
+  await phaseBanner('Enemy Phase');
+  const foes = S.units.filter(u => u.alive && u.side === 'enemy');
+  for (const foe of foes){
+    if (!foe.alive) continue;
+    if (checkBattleEnd()) { S.busy = false; return; }
+    const plan = planEnemy(foe);
+    if (plan && plan.node.cost > 0){
+      const path = pathTo(plan.node);
+      for (const step of path.slice(1)){
+        foe.x = step.x; foe.y = step.y;
+        placeUnit(foe); sfx.move();
+        await sleep(170);
+      }
+    }
+    if (plan && plan.target && plan.target.alive && inRange(foe, foe, plan.target)){
+      showUnitCard(foe);
+      await sleep(220);
+      await resolveStrike(foe, plan.target);
+    }
+    await sleep(240);
+    if (checkBattleEnd()) { S.busy = false; return; }
+  }
+  S.turn++;
+  S.phase = 'player';
+  for (const u of S.units){
+    if (!u.alive || u.side !== 'player') continue;
+    u.acted = false;
+    if (LEVELS[S.level].terrain[u.y][u.x] === 'C' && u.hp < u.maxHp){
+      const amt = Math.min(3, u.maxHp - u.hp);
+      u.hp += amt;
+      floatNum(u.x, u.y, '+' + amt, '#a4e08a');
+      log(`<b>${u.name}</b> rests at the fort and recovers <span class="good">${amt} HP</span>.`);
+    }
+  }
+  refreshUnits();
+  updateHud();
+  await phaseBanner('Player Phase');
+  S.busy = false;
+  updateHud();
+  const first = S.units.find(u => u.alive && u.side === 'player');
+  if (first && !S.selected) selectUnit(first);
+}
+
+/* ============================== input ============================== */
+$('btn-start').addEventListener('click', () => { ensureAudio(); startCampaign(); });
+$('btn-how').addEventListener('click', () => { ensureAudio(); $('ov-help').classList.add('show'); });
+$('btn-help').addEventListener('click', () => { ensureAudio(); $('ov-help').classList.add('show'); });
+$('btn-help-close').addEventListener('click', () => $('ov-help').classList.remove('show'));
+$('btn-end').addEventListener('click', () => { ensureAudio(); endPlayerPhase(); });
+$('btn-restart').addEventListener('click', () => { ensureAudio(); startCampaign(); });
+$('btn-mute').addEventListener('click', () => {
+  S.muted = !S.muted;
+  $('btn-mute').textContent = 'Sound: ' + (S.muted ? 'off' : 'on');
+});
+$('btn-next').addEventListener('click', () => {
+  ensureAudio();
+  S.stats.turns += S.turn;
+  // half wounds restored; the fallen return at half strength
+  COMPANY.forEach((c, i) => {
+    const max = CLASSES[c.cls].hp;
+    S.companyHp[i] = S.companyHp[i] > 0
+      ? Math.min(max, S.companyHp[i] + Math.ceil((max - S.companyHp[i]) / 2))
+      : Math.ceil(max / 2);
+  });
+  startLevel(S.level + 1);
+});
+$('btn-again').addEventListener('click', () => { ensureAudio(); startCampaign(); });
+$('btn-end-title').addEventListener('click', () => { hideOverlays(); showTitle(); });
+$('act-attack').addEventListener('click', () => beginTargeting(false));
+$('act-heal').addEventListener('click', () => beginTargeting(true));
+$('act-wait').addEventListener('click', async () => {
+  const u = S.selected;
+  if (!u) return;
+  u.acted = true;
+  log(`<b>${u.name}</b> holds position.`);
+  deselect(); updateHud();
+  await afterAction();
+});
+$('act-undo').addEventListener('click', () => {
+  const u = S.selected;
+  if (!u || !S.preMove) return;
+  u.x = S.preMove.x; u.y = S.preMove.y;
+  S.preMove = null;
+  $('actions').classList.remove('show');
+  selectUnit(u);
+});
+$('fc-confirm').addEventListener('click', () => { ensureAudio(); confirmForecast(); });
+$('fc-cancel').addEventListener('click', () => {
+  const u = S.selected;
+  $('forecast').classList.remove('show');
+  S.forecast = null;
+  if (u && S.preMove) showActions(true);   // struck after moving: back to orders
+  else if (u) selectUnit(u);               // struck from a standstill: reselect
+});
+document.addEventListener('keydown', ev => {
+  if ($('ov-help').classList.contains('show')){
+    if (ev.key === 'Escape' || ev.key === 'Enter') $('ov-help').classList.remove('show');
+    return;
+  }
+  if (S.screen !== 'battle') return;
+  const k = ev.key.toLowerCase();
+  const moves = {arrowup:[0,-1], w:[0,-1], arrowdown:[0,1], s:[0,1], arrowleft:[-1,0], a:[-1,0], arrowright:[1,0], d:[1,0]};
+  if (moves[k]){
+    ev.preventDefault();
+    S.cursor.x = Math.max(0, Math.min(W-1, S.cursor.x + moves[k][0]));
+    S.cursor.y = Math.max(0, Math.min(H-1, S.cursor.y + moves[k][1]));
+    onTileHover(S.cursor.x, S.cursor.y);
+  } else if (k === 'enter' || k === ' '){
+    ev.preventDefault(); ensureAudio();
+    onTileClick(S.cursor.x, S.cursor.y);
+  } else if (k === 'escape'){
+    if (S.mode === 'forecast') $('fc-cancel').click();
+    else if (S.mode === 'targeting' || S.mode === 'healing'){
+      if (S.targetFromMoved) showActions(true);
+      else if (S.selected) selectUnit(S.selected);
+    }
+    else deselect();
+  } else if (k === 'tab'){
+    ev.preventDefault();
+    if (S.phase !== 'player' || S.busy || S.mode === 'moved') return;
+    const ready = S.units.filter(u => u.alive && u.side === 'player' && !u.acted);
+    if (!ready.length) return;
+    const i = ready.indexOf(S.selected);
+    const next = ready[(i + 1) % ready.length];
+    S.cursor = {x:next.x, y:next.y};
+    selectUnit(next);
+  } else if (k === 'e'){
+    ensureAudio(); endPlayerPhase();
+  } else if (k === 'm'){
+    $('btn-mute').click();
+  }
+});
+
+/* ============================== title & staging ============================== */
+function showTitle(){
+  S.screen = 'title';
+  $('roster').innerHTML = COMPANY.map(c => {
+    const s = CLASSES[c.cls];
+    const range = s.minR === s.maxR ? s.minR : s.minR + '–' + s.maxR;
+    return `<div class="r"><div class="rn">${c.name}</div><div class="rc">${s.label}</div>` +
+      `<div class="rs">HP ${s.hp} · ATK ${s.atk} · DEF ${s.def}<br>MOVE ${s.move} · RANGE ${range}` +
+      (s.heal ? ` · HEAL ${s.heal}` : '') + `</div></div>`;
+  }).join('');
+  $('ov-title').classList.add('show');
+}
+// Deterministic staged scenes for screenshots (?shot=title|battle|forecast|victory).
+// Everything shown is the game's own rendering of a real mid-battle state.
+function stageShot(kind){
+  if (kind === 'title'){ showTitle(); return; }
+  S.companyHp = COMPANY.map(c => CLASSES[c.cls].hp);
+  S.stats = {turns:0, losses:0, kills:0};
+  if (kind === 'battle'){
+    startLevel(1);
+    S.turn = 3;
+    const [knight, archer, cleric] = S.units;
+    knight.x = 4; knight.y = 3; knight.hp = 19;
+    archer.x = 3; archer.y = 4; archer.hp = 14;
+    cleric.x = 2; cleric.y = 4;
+    const foes = S.units.filter(u => u.side === 'enemy');
+    foes[1].x = 4; foes[1].y = 1; foes[1].hp = 13;
+    foes[3].x = 5; foes[3].y = 3;
+    S.cursor = {x:knight.x, y:knight.y};
+    refreshUnits(); updateHud();
+    log('<b>Wren</b> strikes <b>Hollow Brigand</b> for <span class="good">6</span>.');
+    log('<b>Ash Raider</b> strikes <b>Ser Brannic</b> for <span class="bad">3</span>.');
+    selectUnit(knight);
+  } else if (kind === 'forecast'){
+    startLevel(2);
+    S.turn = 4;
+    const [knight, archer, cleric] = S.units;
+    knight.x = 2; knight.y = 2; knight.hp = 17;
+    archer.x = 3; archer.y = 3; archer.hp = 18;
+    cleric.x = 2; cleric.y = 4; cleric.hp = 12;
+    const warlord = S.units.find(u => u.cls === 'warlord');
+    warlord.x = 3; warlord.y = 1; warlord.hp = 21;
+    S.cursor = {x:archer.x, y:archer.y};
+    refreshUnits(); updateHud();
+    log('<b>Ser Brannic</b> strikes <b>Warlord Vesskar</b> for <span class="good">6</span>.');
+    S.selected = archer;
+    S.reach = reachable(archer);
+    openForecast(archer, warlord, false);
+  } else if (kind === 'victory'){
+    startLevel(2);
+    S.stats = {turns:11, losses:1, kills:12};
+    S.turn = 5;
+    campaignEnd(true);
+  }
+}
+const params = new URLSearchParams(location.search);
+if (params.has('shot')) stageShot(params.get('shot'));
+else { startLevel(0); showTitle(); }
+
+// small hook for automated smoke tests
+window.__game = { S, startCampaign, startLevel, selectUnit, onTileClick, endPlayerPhase, confirmForecast, unitAt };
+</script>
+</body>
+</html>
